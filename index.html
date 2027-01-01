@@ -26,8 +26,23 @@ textarea{width:100%;min-height:110px}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:16px}
 @media(max-width:900px){.cols{grid-template-columns:1fr}.cols>#viewer{order:-1}}
 #matches{max-height:75vh;overflow:auto}
-.match{display:grid;grid-template-columns:32px 1fr 56px 1fr;gap:6px;align-items:center;padding:6px;border-bottom:1px solid #3a3733}
+.match{display:grid;grid-template-columns:32px 1fr 56px 1fr 92px;gap:6px;align-items:center;padding:6px;border-bottom:1px solid #3a3733}
+.match .startOne{background:#629924;border-color:#7ab648;color:#fff;font-weight:700;padding:7px 8px;white-space:nowrap}.match .startOne:hover{background:#74ad2e}.match .matchState{text-align:center;font-size:12px;color:#aaa;white-space:nowrap}.match .matchState.live{color:#b5e655;font-weight:700}
 .match.sel{background:#34402a}
+/* organiser player swap */
+#swapBar{display:none;margin:8px 0;padding:8px 10px;border:1px dashed #6d7f4a;border-radius:9px;background:#20241a;font-size:13px;color:#cfe3ae}
+#swapBar.on{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+#matches.host .match{grid-template-columns:28px minmax(0,1fr) 36px 48px minmax(0,1fr) 36px 88px}
+.match .swapSlot{padding:5px 0;min-height:34px;font-size:15px;line-height:1;color:#b5e655;border-color:#4c6630;background:#232a1b}
+.match .swapSlot:hover:not(.locked){background:#34402a}
+.match .swapSlot.picked{background:#e8c15a;border-color:#e8c15a;color:#241a10;font-weight:800;box-shadow:0 0 0 2px rgba(232,193,90,.45)}
+.match .swapSlot.locked,.match .swapColours.locked{opacity:.38;color:#aaa}
+.match .matchCtrl{display:flex;flex-direction:column;gap:4px}
+.match .swapColours{padding:5px 4px;min-height:32px;font-size:12px;white-space:nowrap;color:#e8c15a;border-color:#6b5a2a;background:#2a2517}
+.match .swapColours:hover:not(.locked){background:#3a3119}
+.byeRow{display:flex;gap:8px;align-items:center}.byeRow .swapSlot{padding:5px 10px;min-height:34px;color:#b5e655;border-color:#4c6630;background:#232a1b}
+.byeRow .swapSlot.picked{background:#e8c15a;border-color:#e8c15a;color:#241a10;font-weight:800}
+@media(max-width:900px){#matches.host .match{grid-template-columns:22px minmax(0,1fr) 32px 38px minmax(0,1fr) 32px 70px;gap:3px}.match .swapColours{font-size:11px;padding:5px 2px}}
 .match a{cursor:pointer;color:#8ec5ff;overflow-wrap:anywhere}
 .match a:hover{text-decoration:underline}
 .match a.win{color:#b5e655;font-weight:700}
@@ -99,7 +114,7 @@ body.board-slate .sq.l{background:#dee3e6}body.board-slate .sq.d{background:#8ca
 #enhanceBar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}
 #progressWrap{height:6px;background:#1b1a17;border-radius:99px;overflow:hidden;margin-top:8px}
 #progressBar{height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--gold));transition:width .5s}
-@media(max-width:900px){nav{top:49px}#viewer{position:static}main{padding:12px 10px 32px}.match{grid-template-columns:26px 1fr 48px 1fr}.clock{font-size:20px;min-width:80px}header{gap:8px}}
+@media(max-width:900px){nav{top:49px}#viewer{position:static}main{padding:12px 10px 32px}.match{grid-template-columns:24px 1fr 42px 1fr 72px;gap:4px}.match .startOne{padding:6px 4px;font-size:13px}.clock{font-size:20px;min-width:80px}header{gap:8px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media print{header,nav,#hostBar,#setBox,#pinBox,.tools,#enhanceBar{display:none!important}body{background:#fff;color:#000}.card{box-shadow:none;border-color:#ccc}}
 
@@ -180,11 +195,11 @@ body.board-slate .sq.l{background:#dee3e6}body.board-slate .sq.d{background:#8ca
 
 <section id="app" class="hide">
   <div class="card row" id="hostBar">
-    <button class="go" id="start">Start all matches</button>
+    <button class="go" id="start" disabled>Start each match individually</button>
     <button id="pause">Pause clocks</button>
   </div>
   <div class="card hide" id="setBox">
-    <label><input type="checkbox" id="auto" checked> Start next round automatically (15 s)</label>
+    <label><input type="checkbox" id="auto" checked> Create next round automatically (15 s) — matches still start individually</label>
     <label><input type="checkbox" id="arbiter"> Move pieces on this computer</label>
     <p><button class="bad" id="reset">End tournament</button></p>
   </div>
@@ -195,6 +210,7 @@ body.board-slate .sq.l{background:#dee3e6}body.board-slate .sq.d{background:#8ca
     <div id="side">
       <div class="card" id="listCard">
         <div class="bar"><h3 id="roundName" style="margin:0"></h3><input id="search" placeholder="Search player"></div>
+        <div id="swapBar" role="status"></div>
         <div id="matches"></div>
       </div>
       <div class="card hide" id="histCard"><h3>Completed rounds</h3><div id="history"></div></div>
@@ -297,6 +313,7 @@ const KEY = 'kochess-host';
 let S = null;            // public state (same shape on host and client)
 let isHost = false, pins = [], me = null, myPin = '';
 let sel = null, pick = null, promo = null, nextAt = 0, offset = 0;
+let swapPick = null;   // organiser only: first player chosen for a swap {round, gid, side} or {round, bye:true}
 const engines = {};      // host only: game id -> Chess instance
 let boardKey = '', view = 'org';
 let replay = null, anim = null, seenPly = '', sound = true, party = false, audio = null;
@@ -367,13 +384,13 @@ function makeRound(ids) {
   const label = left === 2 ? 'Final' : left <= 4 ? 'Semifinals' : left <= 8 ? 'Quarterfinals' : 'Round of ' + left;
   S.rounds.push({label, games, bye});
   S.round = S.rounds.length - 1;
-  S.started = false; S.paused = false; sel = null;
+  S.started = false; S.paused = false; sel = null; swapPick = null;
   for (const k in engines) delete engines[k];
 }
 
 function newGame(id, w, b) {
   return {id, w, b, n: 1, fen: new Chess().fen(), moves: [], last: null, wt: S.base, bt: S.base, since: null,
-          winner: null, result: '', offer: null, score: []};
+          winner: null, result: '', offer: null, score: [], started: false};
 }
 const games = () => S.rounds[S.round].games;
 const turn = g => g.fen.split(' ')[1];
@@ -383,18 +400,88 @@ function engine(g) {
   return engines[g.id];
 }
 
-function startRound() {
-  if (!isHost || S.started || S.champion !== null) return;
+const matchStarted = g => g.started === undefined ? !!S.started : !!g.started;  // old saves: S.started meant all started
+function startMatch(id) {                     // organiser starts ONE match; others stay waiting, clocks untouched
+  if (!isHost || S.champion !== null) return;
+  const g = games()[id];
+  if (!g || g.winner !== null || matchStarted(g)) return;
+  g.started = true;
+  if (swapPick && swapPick.gid === g.id) swapPick = null;
+  g.since = S.paused ? null : Date.now();    // this match's clock starts now (unless globally paused)
   S.started = true; nextAt = 0;
-  games().forEach(g => g.since = Date.now());
+  sel = g.id;
+  pushAll();                                  // syncs g.started to players/spectators over the existing MQTT relay
+}
+
+/* ---------- organiser: swap players (before a match starts only) ----------
+   Click ⇄ beside one player, then ⇄ beside another: different matches swap
+   players, the two sides of one match swap colours. The bye player can be
+   swapped too. Started / finished / draw-replay matches are blocked. */
+const swapEligible = g => !!g && !matchStarted(g) && g.winner === null && g.moves.length === 0 && g.n === 1 && !g.score.length;
+function swapBlockReason(g) {
+  if (!g) return 'that match no longer exists';
+  if (g.winner !== null) return 'Match ' + (g.id + 1) + ' is already finished';
+  if (g.n > 1 || g.score.length) return 'Match ' + (g.id + 1) + ' is already under way (draw replay, game ' + g.n + ')';
+  if (matchStarted(g) || g.moves.length) return 'Match ' + (g.id + 1) + ' has already started';
+  return '';
+}
+const slotGame = slot => slot && !slot.bye ? games()[slot.gid] : null;
+const slotPlayer = slot => slot.bye ? S.rounds[S.round].bye : games()[slot.gid][slot.side];
+const slotLabel = slot => slot.bye ? 'the bye' : 'Match ' + (slot.gid + 1) + ' (' + (slot.side === 'w' ? 'White' : 'Black') + ')';
+function setSlotPlayer(slot, pid) {
+  if (slot.bye) S.rounds[S.round].bye = pid; else games()[slot.gid][slot.side] = pid;
+}
+function validSwapPick() {
+  if (!swapPick) return null;
+  if (!isHost || swapPick.round !== S.round || slotPlayer(swapPick) === null || slotPlayer(swapPick) === undefined ||
+      (!swapPick.bye && !swapEligible(slotGame(swapPick)))) swapPick = null;
+  return swapPick;
+}
+function swapSlotClick(slot) {
+  if (!isHost) return;
+  if (S.champion !== null) return say('Cannot swap players: the tournament is finished (champion decided).');
+  if (!slot.bye && !swapEligible(slotGame(slot)))
+    return say('Cannot swap: ' + swapBlockReason(slotGame(slot)) + '. Players can be swapped only before a match starts.');
+  if (slot.bye && S.rounds[S.round].bye === null) return say('Cannot swap: there is no bye player in this round.');
+  const first = validSwapPick();
+  if (!first) {
+    swapPick = {round: S.round, ...slot};
+    say('Swap: ' + S.players[slotPlayer(slot)] + ' selected (' + slotLabel(slot) + '). Now click ⇄ beside the player to swap with — same match swaps colours.');
+    return renderMatches();
+  }
+  if (first.bye === slot.bye && first.gid === slot.gid && first.side === slot.side) {
+    swapPick = null; say('Swap cancelled.'); return renderMatches();
+  }
+  const a = slotPlayer(first), b = slotPlayer(slot);
+  const what = !first.bye && !slot.bye && first.gid === slot.gid
+    ? 'Swap colours in Match ' + (slot.gid + 1) + '?\n' + S.players[a] + ' and ' + S.players[b] + ' will exchange White/Black.'
+    : 'Swap players?\n' + S.players[a] + ' (' + slotLabel(first) + ')  ⇄  ' + S.players[b] + ' (' + slotLabel(slot) + ')';
+  if (!confirm(what)) { say('Swap cancelled.'); swapPick = null; return renderMatches(); }
+  setSlotPlayer(first, b); setSlotPlayer(slot, a);
+  if (!first.bye) delete engines[first.gid];
+  if (!slot.bye) delete engines[slot.gid];
+  swapPick = null;
+  sel = slot.bye ? first.gid : slot.gid;
+  say('Swapped: ' + S.players[b] + ' ⇄ ' + S.players[a] + '.');
+  pushAll();   // syncs the new pairing/colours to players & spectators over the existing MQTT relay
+}
+function swapColours(id) {
+  if (!isHost) return;
+  const g = games()[id];
+  if (!swapEligible(g))
+    return say('Cannot swap colours: ' + swapBlockReason(g) + '. Colours can be swapped only before the match starts.');
+  if (!confirm('Swap colours in Match ' + (id + 1) + '?\n' + S.players[g.w] + ' (White)  ⇄  ' + S.players[g.b] + ' (Black)')) return;
+  [g.w, g.b] = [g.b, g.w];
+  delete engines[g.id]; swapPick = null; sel = g.id;
+  say('Colours swapped in Match ' + (id + 1) + ': ' + S.players[g.w] + ' is White, ' + S.players[g.b] + ' is Black.');
   pushAll();
 }
 
 function togglePause() {
-  if (!S.started) return;
+  if (!games().some(g => matchStarted(g) && g.winner === null)) return;
   S.paused = !S.paused;
   games().forEach(g => {
-    if (g.winner !== null) return;
+    if (g.winner !== null || !matchStarted(g)) return;
     if (S.paused) { settle(g); g.since = null; } else g.since = Date.now();
   });
   pushAll();
@@ -407,10 +494,10 @@ function settle(g) {                         // take running time off the side t
   g.since = t;
 }
 
-const live = g => S.started && !S.paused && g.winner === null;
+const live = g => matchStarted(g) && !S.paused && g.winner === null;
 
 function flag(g) {                           // returns true if the side to move ran out of time
-  if (!live(g)) return false;
+  if (!live(g) || !g.since) return false;
   const side = turn(g), rem = (side === 'w' ? g.wt : g.bt) - (Date.now() - g.since);
   if (rem > 0) return false;
   if (side === 'w') g.wt = 0; else g.bt = 0;
@@ -456,7 +543,7 @@ function drawn(g, why) {
   fresh.score = g.score.concat(`Game ${g.n}: draw (${why})`);
   const base = Math.max(60000, Math.round(S.base / 2));
   fresh.wt = base; fresh.bt = fresh.n === 3 ? Math.round(base * 0.8) : base;
-  fresh.since = Date.now();
+  fresh.started = false; fresh.since = null;   // replay game also waits for the organiser's Start click
   Object.assign(g, fresh);
   delete engines[g.id];
 }
@@ -654,8 +741,9 @@ function render() {
   $('champ').classList.toggle('hide', S.champion === null);
   if (S.champion !== null) $('champ').textContent = `🏆 ${S.name} champion: ${S.players[S.champion]}`;
   const over = done === r.games.length;
-  $('start').disabled = (S.started && !over) || S.champion !== null;
-  $('start').textContent = over ? 'Start next round now' : `Start all ${r.games.length} match${r.games.length > 1 ? 'es' : ''}`;
+  $('start').disabled = !over || S.champion !== null;
+  $('start').textContent = over && S.champion === null ? 'Create next round' : 'Start each match individually →';
+  $('pause').disabled = !r.games.some(g => matchStarted(g) && g.winner === null);
   $('pause').textContent = S.paused ? 'Resume clocks' : 'Pause clocks';
   renderMatches(); renderHistory(); renderGame(); renderWall(); celebrate();
 }
@@ -663,10 +751,31 @@ function render() {
 function renderMatches() {
   const r = S.rounds[S.round], q = $('search').value.trim().toLowerCase();
   const link = (g, side) => `<a data-g="${g.id}" class="${g.winner === side ? 'win' : ''}">${esc(S.players[g[side]])}</a>`;
+  const first = isHost ? validSwapPick() : null;
+  const bar = $('swapBar');
+  bar.classList.toggle('on', isHost);
+  if (isHost) bar.innerHTML = first
+    ? `<span>⇄ Swapping <b>${esc(S.players[slotPlayer(first)])}</b> (${esc(slotLabel(first))}) — click ⇄ beside the other player. Same match = swap colours.</span><button type="button" data-swap-cancel>Cancel swap</button>`
+    : '<span>⇄ Organiser swap: click ⇄ beside a player, then ⇄ beside another player to swap them between matches (same match swaps colours). Only before a match starts.</span>';
+  $('matches').classList.toggle('host', isHost);
+  const slotBtn = (g, side) => {
+    if (!isHost) return '';
+    const ok = swapEligible(g), picked = first && !first.bye && first.gid === g.id && first.side === side;
+    const title = ok ? `Swap ${S.players[g[side]]} with another player` : 'Cannot swap: ' + swapBlockReason(g);
+    return `<button type="button" class="swapSlot${picked ? ' picked' : ''}${ok ? '' : ' locked'}" data-swap-slot="${g.id}:${side}" title="${esc(title)}" aria-label="${esc(title)}">⇄</button>`;
+  };
   $('matches').innerHTML = r.games
     .filter(g => !q || (S.players[g.w] + '\n' + S.players[g.b]).toLowerCase().includes(q))
-    .map(g => `<div class="match ${g.id === sel ? 'sel' : ''}"><span class="muted">${g.id + 1}</span>${link(g, 'w')}<span class="res">${g.winner !== null ? g.result.split(' ')[0] : !S.started ? 'vs' : g.n > 1 ? 'G' + g.n : 'LIVE'}</span>${link(g, 'b')}</div>`).join('')
-    + (r.bye !== null ? `<p class="muted">Bye (advances without playing): ${esc(S.players[r.bye])}</p>` : '');
+    .map(g => {
+      const st = matchStarted(g), ok = swapEligible(g);
+      const ctrl = g.winner !== null ? '<span class="matchState">Finished</span>'
+        : !st && isHost ? `<button type="button" class="startOne" data-start-match="${g.id}" title="Start only this match">▶ Start</button>`
+        : !st ? '<span class="matchState">Waiting</span>'
+        : `<span class="matchState live">${S.paused ? 'Paused' : '● Live'}</span>`;
+      const colours = isHost ? `<button type="button" class="swapColours${ok ? '' : ' locked'}" data-swap-colours="${g.id}" title="${esc(ok ? 'Swap White/Black in this match' : 'Cannot swap colours: ' + swapBlockReason(g))}">⇄ Colours</button>` : '';
+      return `<div class="match ${g.id === sel ? 'sel' : ''}"><span class="muted">${g.id + 1}</span>${link(g, 'w')}${slotBtn(g, 'w')}<span class="res">${g.winner !== null ? g.result.split(' ')[0] : !st ? 'vs' : g.n > 1 ? 'G' + g.n : 'LIVE'}</span>${link(g, 'b')}${slotBtn(g, 'b')}<span class="matchCtrl">${ctrl}${colours}</span></div>`;
+    }).join('')
+    + (r.bye !== null ? `<p class="muted byeRow"><span>Bye (advances without playing): ${esc(S.players[r.bye])}</span>${isHost ? `<button type="button" class="swapSlot${first && first.bye ? ' picked' : ''}" data-swap-bye title="Swap the bye player with a player in an unstarted match">⇄ Swap bye</button>` : ''}</p>` : '');
 }
 
 function renderHistory() {
@@ -717,13 +826,13 @@ function renderGame() {
   const bar = s => `<div class="bar"><b>${s === 'w' ? '♔' : '♚'} ${esc(S.players[g[s]])}</b><span class="clock ${live(g) && turn(g) === s ? 'run' : ''}" data-clock="${s}">${fmt(remain(g, s))}</span></div>`;
   const mine = live(g) && !isHost && side;
   let status = g.winner !== null ? `${g.result}. ${S.players[g[g.winner]]} advances.`
-    : !S.started ? 'Waiting for the organiser to start.' : S.paused ? 'Paused.' : (turn(g) === 'w' ? 'White' : 'Black') + ' to move';
+    : !matchStarted(g) ? 'Waiting for the organiser to start this match.' : S.paused ? 'Paused.' : (turn(g) === 'w' ? 'White' : 'Black') + ' to move';
   if (g.n === 3 && g.winner === null) status += ' · Armageddon: Black advances on a draw';
   if (g.offer && g.winner === null) status += ` · ${g.offer === 'w' ? 'White' : 'Black'} offers a draw`;
   let html = `<div class="muted">Match ${g.id + 1}, game ${g.n} ${g.score.map(esc).join('; ')}</div>${bar(flip ? 'w' : 'b')}<div class="stage"><div class="board">${sq}</div></div><div class="tools"><button data-nav="first" title="First move">⏮</button><button data-nav="prev" title="Back one move">◀</button><button data-nav="next" title="Forward one move">▶</button><button data-nav="live">${replay ? 'Back to live' : 'Live'}</button><button data-nav="sound">${sound ? '🔊 Sound on' : '🔇 Sound off'}</button></div>${bar(flip ? 'b' : 'w')}<p>${esc(status)}</p>`;
   if (promo) html += `<p>Promote to: ${['q','r','b','n'].map(t => `<button data-promo="${t}">${GLYPH[t]}\uFE0E</button>`).join(' ')}</p>`;
   if (mine) html += `<p><button data-act="draw">${g.offer && g.offer !== side ? 'Accept draw' : 'Offer draw'}</button> <button class="bad" data-act="resign">Resign</button></p>`;
-  if (isHost && S.started && g.winner === null && !S.paused) html += `<p class="muted">Arbiter decision: <button data-award="w">White wins</button> <button data-award="b">Black wins</button></p>`;
+  if (isHost && matchStarted(g) && g.winner === null && !S.paused) html += `<p class="muted">Arbiter decision: <button data-award="w">White wins</button> <button data-award="b">Black wins</button></p>`;
   html += `<div class="moves">${g.moves.map((m, i) => (i % 2 ? '' : (i / 2 + 1) + '. ') + esc(m)).join(' ')}</div>`;
   $('game').innerHTML = html;
   animate();
@@ -781,7 +890,7 @@ function renderWall() {
       const f = i % 8, r = 8 - Math.floor(i / 8), n = 'abcdefgh'[f] + r;
       return `<i class="${g.last && g.last.includes(n) ? 'last' : (f + r) % 2 ? 'd' : 'l'}">${p ? piece(p) : ''}</i>`;
     }).join('');
-    const state = g.winner !== null ? g.result : !S.started ? 'Not started' : (turn(g) === 'w' ? 'White' : 'Black') + ' to move · ' + g.moves.length + ' plies';
+    const state = g.winner !== null ? g.result : !matchStarted(g) ? 'Waiting — not started' : S.paused ? 'Paused' : (turn(g) === 'w' ? 'White' : 'Black') + ' to move · ' + g.moves.length + ' plies';
     return `<button class="mini" data-g="${g.id}"><b>♚ ${esc(S.players[g.b])}</b><div class="mb">${cells}</div><b>♔ ${esc(S.players[g.w])}</b><span class="muted">${esc(state)}</span></button>`;
   }).join('');
 }
@@ -843,7 +952,19 @@ $('wall').addEventListener('click', e => {
   if (d) { view = 'matches'; show('matches'); sel = +d.dataset.g; renderMatches(); renderGame(); if (innerWidth <= 900) $('viewer').scrollIntoView(); }
 });
 
+$('swapBar').addEventListener('click', e => {
+  if (e.target.closest('[data-swap-cancel]')) { swapPick = null; say('Swap cancelled.'); renderMatches(); }
+});
 $('matches').addEventListener('click', e => {
+  const sw = e.target.closest('[data-swap-slot],[data-swap-colours],[data-swap-bye]');
+  if (sw) {
+    if (sw.dataset.swapColours !== undefined) swapColours(+sw.dataset.swapColours);
+    else if (sw.dataset.swapBye !== undefined) swapSlotClick({bye: true});
+    else { const [gid, side] = sw.dataset.swapSlot.split(':'); swapSlotClick({gid: +gid, side}); }
+    return;
+  }
+  const sb = e.target.closest('[data-start-match]');
+  if (sb) { startMatch(+sb.dataset.startMatch); return; }
   const a = e.target.closest('a[data-g]');
   if (!a) return;
   sel = +a.dataset.g; renderMatches(); renderGame();
@@ -856,7 +977,7 @@ setInterval(() => {
     let changed = false;
     games().forEach(g => { if (flag(g)) changed = true; });
     if (changed) pushAll();
-    if (nextAt && $('auto').checked && Date.now() >= nextAt) { advance(); S.started = true; games().forEach(g => g.since = Date.now()); pushAll(); }
+    if (nextAt && $('auto').checked && Date.now() >= nextAt) { advance(); pushAll(); }  // next round created; each match still needs its Start click
   }
   const g = sel === null ? null : games()[sel];
   if (g) document.querySelectorAll('[data-clock]').forEach(el => el.textContent = fmt(remain(g, el.dataset.clock)));
@@ -869,9 +990,8 @@ $('create').onclick = () => {
   createTournament();
 };
 $('join').onclick = join;
-$('start').onclick = () => {
-  if (games().every(g => g.winner !== null)) advance();
-  startRound();
+$('start').onclick = () => {                 // never starts matches; only creates the next round once all are finished
+  if (S.champion === null && games().every(g => g.winner !== null)) { advance(); pushAll(); }
 };
 $('pause').onclick = togglePause;
 $('arbiter').onchange = renderGame;
@@ -905,13 +1025,13 @@ try { if (localStorage.getItem(KEY)) $('resume').classList.remove('hide'); } cat
 $('resume').onclick = () => {
   try { ({S, pins} = JSON.parse(localStorage.getItem(KEY))); } catch (e) { return say('Saved data could not be read'); }
   isHost = true;
-  if (S.started && S.champion === null && games().some(g => g.winner === null)) {   // come back paused; time while closed is not charged
-    S.paused = true; games().forEach(g => g.since = null);
+  if (S.champion === null && games().some(g => matchStarted(g) && g.winner === null)) {   // come back paused; time while closed is not charged
+    S.paused = true; games().forEach(g => { if (matchStarted(g)) g.since = null; });
   }
   if (S.champion === null && games().every(g => g.winner !== null)) nextAt = Date.now() + 15000;
   openApp(); goOnline();
 };
-addEventListener('beforeunload', e => { if (isHost && S && S.started && !S.paused && S.champion === null) { games().forEach(g => { if (g.winner === null) settle(g); }); save(); e.preventDefault(); } });
+addEventListener('beforeunload', e => { if (isHost && S && S.started && !S.paused && S.champion === null) { games().forEach(g => { if (g.winner === null && matchStarted(g)) settle(g); }); save(); e.preventDefault(); } });
 if (qr) $('jroom').value = qr;
 show(qr ? 'player' : 'org');
 </script>
