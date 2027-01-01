@@ -102,6 +102,43 @@ body.board-slate .sq.l{background:#dee3e6}body.board-slate .sq.d{background:#8ca
 @media(max-width:900px){nav{top:49px}#viewer{position:static}main{padding:12px 10px 32px}.match{grid-template-columns:26px 1fr 48px 1fr}.clock{font-size:20px;min-width:80px}header{gap:8px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media print{header,nav,#hostBar,#setBox,#pinBox,.tools,#enhanceBar{display:none!important}body{background:#fff;color:#000}.card{box-shadow:none;border-color:#ccc}}
+
+/* ===== Screenshot board style: light wood / medium wood, wooden frame, gold corners ===== */
+.stage{width:min(588px,100%);margin:0 auto;padding:0;position:relative}
+.stage:fullscreen{background:#161512;display:flex;align-items:center;justify-content:center;width:100%}
+.stage .board{position:relative;border:14px solid transparent;border-radius:14px;
+ background:
+  linear-gradient(#7a4a28,#5d371d) padding-box,
+  repeating-linear-gradient(93deg,#8a5a33 0 18px,#754826 18px 36px,#83552f 36px 54px) border-box;
+ outline:2px solid #3c2412;
+ box-shadow:0 18px 42px rgba(0,0,0,.55),inset 0 0 0 2px rgba(255,214,150,.25),inset 0 2px 0 rgba(255,255,255,.18)}
+/* gold L-corners (bottom on .stage, top on .board) */
+.stage::before,.stage::after,.stage .board::before,.stage .board::after{content:"";position:absolute;width:34px;height:34px;z-index:6;pointer-events:none;
+ border:7px solid #f2a81d;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}
+.stage::before{left:-2px;bottom:-2px;border-top:0;border-right:0;border-bottom-left-radius:14px}
+.stage::after{right:-2px;bottom:-2px;border-top:0;border-left:0;border-bottom-right-radius:14px}
+.stage .board::before{left:-16px;top:-16px;border-bottom:0;border-right:0;border-top-left-radius:14px}
+.stage .board::after{right:-16px;top:-16px;border-bottom:0;border-left:0;border-top-right-radius:14px}
+/* wood-grain squares */
+.sq.l,.mb i.l{background:
+ repeating-linear-gradient(94deg,rgba(190,140,90,.10) 0 7px,rgba(255,255,255,.06) 7px 13px,rgba(190,140,90,.05) 13px 22px),
+ linear-gradient(160deg,#f8e7cf,#f1d9ba 55%,#ecd0ab)}
+.sq.d,.mb i.d{background:
+ repeating-linear-gradient(94deg,rgba(120,70,35,.14) 0 7px,rgba(255,220,180,.07) 7px 13px,rgba(120,70,35,.08) 13px 22px),
+ linear-gradient(160deg,#cd9468,#c08355 55%,#b4784b)}
+.sq.last{box-shadow:inset 0 0 0 100px rgba(210,170,40,.45)}
+.sq.pick{box-shadow:inset 0 0 0 100px rgba(90,140,40,.55)}
+.sq.to::after{background:rgba(70,45,20,.45);box-shadow:inset 0 0 0 3px rgba(255,240,210,.35)}
+/* bold cartoon pieces sit like the screenshot */
+.sq .pc{left:4%;width:92%;height:104%;bottom:3%;filter:drop-shadow(2px 3px 1.5px rgba(40,20,5,.45))}
+.mb{border:6px solid #6b4226;border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px #3c2412}
+.mb i.last{background:linear-gradient(160deg,#e3c878,#d4b45e)}
+/* coordinates: rank top-left, file bottom-right, wood-brown like screenshot */
+.sq .coord{font-size:12px;font-weight:800;opacity:.9;z-index:5;line-height:1}
+.sq .coord.rank{left:3px;top:3px}
+.sq .coord.file{right:3px;bottom:3px;left:auto;top:auto}
+.sq.l .coord{color:#b4784b}.sq.d .coord{color:#f3ddc0}
+@media(max-width:560px){.stage .board{border-width:10px}.stage::before,.stage::after,.stage .board::before,.stage .board::after{width:24px;height:24px;border-width:5px}.stage .board::before{left:-12px;top:-12px}.stage .board::after{right:-12px;top:-12px}}
 </style>
 </head>
 <body>
@@ -247,10 +284,10 @@ const SHAPES = {
   q: '<path d="M31 113 Q45 88 40 60 L60 60 Q55 88 69 113Z"/><ellipse cx="50" cy="60" rx="20" ry="5"/><path d="M33 58 L22 24 L39 40 L50 16 L61 40 L78 24 L67 58Z"/><circle cx="22" cy="22" r="5"/><circle cx="50" cy="13" r="6"/><circle cx="78" cy="22" r="5"/>',
   k: '<path d="M30 113 Q45 88 40 58 L60 58 Q55 88 70 113Z"/><ellipse cx="50" cy="58" rx="20" ry="5"/><path d="M33 56 Q26 32 50 38 Q74 32 67 56Z"/><path d="M46 38 L46 24 L37 24 L37 15 L46 15 L46 4 L54 4 L54 15 L63 15 L63 24 L54 24 L54 38Z"/>'
 };
-const TONE = {w: ['#ffffff', '#efe2c0', '#a8905f', '#5b482a', '#4a3a20'], b: ['#8d8d99', '#3a3a44', '#0d0d12', '#000000', '#d8d8e0']};
+const TONE = {w: ['#ffffff', '#f7ecd2', '#d9c49a', '#241a10', '#241a10'], b: ['#6b6b72', '#2e2e33', '#111114', '#000000', '#e8e8ee']};
 document.getElementById('art').innerHTML = Object.entries(TONE).map(([c, t]) =>
   `<linearGradient id="g${c}" gradientUnits="userSpaceOnUse" x1="15" y1="0" x2="90" y2="0"><stop offset="0" stop-color="${t[1]}"/><stop offset=".32" stop-color="${t[0]}"/><stop offset=".65" stop-color="${t[1]}"/><stop offset="1" stop-color="${t[2]}"/></linearGradient>` +
-  Object.keys(SHAPES).map(p => `<symbol id="${c}${p}" viewBox="0 0 100 140" preserveAspectRatio="xMidYMax meet" overflow="visible"><g style="--eye:${t[4]}" fill="url(#g${c})" stroke="${t[3]}" stroke-width="2" stroke-linejoin="round">${BASE}${SHAPES[p]}</g></symbol>`).join('')
+  Object.keys(SHAPES).map(p => `<symbol id="${c}${p}" viewBox="0 0 100 140" preserveAspectRatio="xMidYMax meet" overflow="visible"><g style="--eye:${t[4]}" fill="url(#g${c})" stroke="${t[3]}" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">${BASE}${SHAPES[p]}</g></symbol>`).join('')
 ).join('');
 const piece = (p, cls) => `<svg class="${cls || ''}" viewBox="0 0 100 140" preserveAspectRatio="xMidYMax meet" overflow="visible"><use href="#${p.color}${p.type}"/></svg>`;
 
@@ -885,8 +922,9 @@ show(qr ? 'player' : 'org');
   const game=document.getElementById('game');
   function decorate(){
     const squares=[...game.querySelectorAll('.board .sq')];
-    squares.forEach(sq=>{const n=sq.dataset.sq;if(!n||sq.querySelector('.coord'))return;
-      if(n[0]==='a'||n[1]==='1'){const c=document.createElement('span');c.className='coord';c.textContent=n;sq.appendChild(c);}});
+    squares.forEach((sq,i)=>{const n=sq.dataset.sq;if(!n||sq.querySelector('.coord'))return;
+      if(i%8===0){const c=document.createElement('span');c.className='coord rank';c.textContent=n[1];sq.appendChild(c);}
+      if(i>=56){const c=document.createElement('span');c.className='coord file';c.textContent=n[0];sq.appendChild(c);}});
     if(squares.length&&!game.querySelector('#enhanceBar')){
       const bar=document.createElement('div');bar.id='enhanceBar';
       bar.innerHTML='<button type="button" data-enh="theme">Board colour</button><button type="button" data-enh="full">Fullscreen board</button><button type="button" data-enh="copy">Copy moves</button>';
