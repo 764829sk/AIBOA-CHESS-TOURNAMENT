@@ -32,17 +32,15 @@ textarea{width:100%;min-height:110px}
 /* organiser player swap */
 #swapBar{display:none;margin:8px 0;padding:8px 10px;border:1px dashed #6d7f4a;border-radius:9px;background:#20241a;font-size:13px;color:#cfe3ae}
 #swapBar.on{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
-#matches.host .match{grid-template-columns:28px minmax(0,1fr) 36px 48px minmax(0,1fr) 36px 88px}
-.match .swapSlot{padding:5px 0;min-height:34px;font-size:15px;line-height:1;color:#b5e655;border-color:#4c6630;background:#232a1b}
-.match .swapSlot:hover:not(.locked){background:#34402a}
-.match .swapSlot.picked{background:#e8c15a;border-color:#e8c15a;color:#241a10;font-weight:800;box-shadow:0 0 0 2px rgba(232,193,90,.45)}
-.match .swapSlot.locked,.match .swapColours.locked{opacity:.38;color:#aaa}
+#matches.host .match{grid-template-columns:28px minmax(0,1fr) 48px minmax(0,1fr) 88px}
 .match .matchCtrl{display:flex;flex-direction:column;gap:4px}
-.match .swapColours{padding:5px 4px;min-height:32px;font-size:12px;white-space:nowrap;color:#e8c15a;border-color:#6b5a2a;background:#2a2517}
-.match .swapColours:hover:not(.locked){background:#3a3119}
-.byeRow{display:flex;gap:8px;align-items:center}.byeRow .swapSlot{padding:5px 10px;min-height:34px;color:#b5e655;border-color:#4c6630;background:#232a1b}
-.byeRow .swapSlot.picked{background:#e8c15a;border-color:#e8c15a;color:#241a10;font-weight:800}
-@media(max-width:900px){#matches.host .match{grid-template-columns:22px minmax(0,1fr) 32px 38px minmax(0,1fr) 32px 70px;gap:3px}.match .swapColours{font-size:11px;padding:5px 2px}}
+.match a.swapName{padding:6px 4px;border-radius:6px}
+.match a.swapName.picked{background:#e8c15a;color:#241a10;font-weight:800;box-shadow:0 0 0 2px rgba(232,193,90,.45);text-decoration:none}
+.match a.swapName.locked{opacity:.55}
+.byeRow{display:flex;gap:8px;align-items:center}
+.byeRow a.swapName{cursor:pointer;color:#8ec5ff;padding:6px 4px;border-radius:6px}
+.byeRow a.swapName.picked{background:#e8c15a;color:#241a10;font-weight:800}
+@media(max-width:900px){#matches.host .match{grid-template-columns:22px minmax(0,1fr) 38px minmax(0,1fr) 70px;gap:3px}}
 .match a{cursor:pointer;color:#8ec5ff;overflow-wrap:anywhere}
 .match a:hover{text-decoration:underline}
 .match a.win{color:#b5e655;font-weight:700}
@@ -414,9 +412,10 @@ function startMatch(id) {                     // organiser starts ONE match; oth
 }
 
 /* ---------- organiser: swap players (before a match starts only) ----------
-   Click ⇄ beside one player, then ⇄ beside another: different matches swap
-   players, the two sides of one match swap colours. The bye player can be
-   swapped too. Started / finished / draw-replay matches are blocked. */
+   Touch a player name: it asks whether to swap that player. Touch a player
+   in another match and the two are swapped. No colour swapping: touching
+   the opponent in the same match does not swap White/Black. The bye player
+   name works the same way. Started / finished / draw-replay are blocked. */
 const swapEligible = g => !!g && !matchStarted(g) && g.winner === null && g.moves.length === 0 && g.n === 1 && !g.score.length;
 function swapBlockReason(g) {
   if (!g) return 'that match no longer exists';
@@ -438,45 +437,39 @@ function validSwapPick() {
   return swapPick;
 }
 function swapSlotClick(slot) {
-  if (!isHost) return;
-  if (S.champion !== null) return say('Cannot swap players: the tournament is finished (champion decided).');
-  if (!slot.bye && !swapEligible(slotGame(slot)))
-    return say('Cannot swap: ' + swapBlockReason(slotGame(slot)) + '. Players can be swapped only before a match starts.');
-  if (slot.bye && S.rounds[S.round].bye === null) return say('Cannot swap: there is no bye player in this round.');
+  if (!isHost) return false;
+  if (S.champion !== null) { say('Cannot swap players: the tournament is finished (champion decided).'); return true; }
+  if (!slot.bye && !swapEligible(slotGame(slot))) {
+    say('Cannot swap: ' + swapBlockReason(slotGame(slot)) + '. Players can be swapped only before a match starts.');
+    return true;
+  }
+  if (slot.bye && S.rounds[S.round].bye === null) { say('Cannot swap: there is no bye player in this round.'); return true; }
   const first = validSwapPick();
   if (!first) {
+    // First touch on a name asks for swap; Cancel just views the game.
+    if (!confirm('Swap ' + S.players[slotPlayer(slot)] + ' with another player?\n\nOK: then touch the other player\'s name to swap them.\nCancel: just view this game.')) return false;
     swapPick = {round: S.round, ...slot};
-    say('Swap: ' + S.players[slotPlayer(slot)] + ' selected (' + slotLabel(slot) + '). Now click ⇄ beside the player to swap with — same match swaps colours.');
-    return renderMatches();
+    say('Swap: ' + S.players[slotPlayer(slot)] + ' selected. Now touch another player\'s name to swap.');
+    renderMatches();
+    return true;
   }
   if (first.bye === slot.bye && first.gid === slot.gid && first.side === slot.side) {
-    swapPick = null; say('Swap cancelled.'); return renderMatches();
+    swapPick = null; say('Swap cancelled.'); renderMatches(); return true;
+  }
+  if (!first.bye && !slot.bye && first.gid === slot.gid) {
+    say('Colour swapping is not available. Touch a player in another match to swap, or touch ' + S.players[slotPlayer(first)] + ' again to cancel.');
+    return true;
   }
   const a = slotPlayer(first), b = slotPlayer(slot);
-  const what = !first.bye && !slot.bye && first.gid === slot.gid
-    ? 'Swap colours in Match ' + (slot.gid + 1) + '?\n' + S.players[a] + ' and ' + S.players[b] + ' will exchange White/Black.'
-    : 'Swap players?\n' + S.players[a] + ' (' + slotLabel(first) + ')  ⇄  ' + S.players[b] + ' (' + slotLabel(slot) + ')';
-  if (!confirm(what)) { say('Swap cancelled.'); swapPick = null; return renderMatches(); }
   setSlotPlayer(first, b); setSlotPlayer(slot, a);
   if (!first.bye) delete engines[first.gid];
   if (!slot.bye) delete engines[slot.gid];
   swapPick = null;
   sel = slot.bye ? first.gid : slot.gid;
-  say('Swapped: ' + S.players[b] + ' ⇄ ' + S.players[a] + '.');
-  pushAll();   // syncs the new pairing/colours to players & spectators over the existing MQTT relay
+  say('Swapped: ' + S.players[b] + ' \u21c4 ' + S.players[a] + '.');
+  pushAll();   // syncs the new pairing to players & spectators over the existing MQTT relay
+  return true;
 }
-function swapColours(id) {
-  if (!isHost) return;
-  const g = games()[id];
-  if (!swapEligible(g))
-    return say('Cannot swap colours: ' + swapBlockReason(g) + '. Colours can be swapped only before the match starts.');
-  if (!confirm('Swap colours in Match ' + (id + 1) + '?\n' + S.players[g.w] + ' (White)  ⇄  ' + S.players[g.b] + ' (Black)')) return;
-  [g.w, g.b] = [g.b, g.w];
-  delete engines[g.id]; swapPick = null; sel = g.id;
-  say('Colours swapped in Match ' + (id + 1) + ': ' + S.players[g.w] + ' is White, ' + S.players[g.b] + ' is Black.');
-  pushAll();
-}
-
 function togglePause() {
   if (!games().some(g => matchStarted(g) && g.winner === null)) return;
   S.paused = !S.paused;
@@ -750,32 +743,30 @@ function render() {
 
 function renderMatches() {
   const r = S.rounds[S.round], q = $('search').value.trim().toLowerCase();
-  const link = (g, side) => `<a data-g="${g.id}" class="${g.winner === side ? 'win' : ''}">${esc(S.players[g[side]])}</a>`;
+  const link = (g, side) => {
+    const picked = first && !first.bye && first.gid === g.id && first.side === side;
+    const cls = [g.winner === side ? 'win' : '', isHost ? 'swapName' : '', picked ? 'picked' : '', isHost && !swapEligible(g) ? 'locked' : ''].filter(Boolean).join(' ');
+    const title = isHost ? (swapEligible(g) ? (first ? 'Touch to swap with ' + S.players[slotPlayer(first)] : 'Touch to swap ' + S.players[g[side]] + ' with another player') : 'Cannot swap: ' + swapBlockReason(g)) : '';
+    return `<a data-g="${g.id}"${isHost ? ` data-swap-name="${g.id}:${side}" title="${esc(title)}"` : ''} class="${cls}">${esc(S.players[g[side]])}</a>`;
+  };
   const first = isHost ? validSwapPick() : null;
   const bar = $('swapBar');
   bar.classList.toggle('on', isHost);
   if (isHost) bar.innerHTML = first
-    ? `<span>⇄ Swapping <b>${esc(S.players[slotPlayer(first)])}</b> (${esc(slotLabel(first))}) — click ⇄ beside the other player. Same match = swap colours.</span><button type="button" data-swap-cancel>Cancel swap</button>`
-    : '<span>⇄ Organiser swap: click ⇄ beside a player, then ⇄ beside another player to swap them between matches (same match swaps colours). Only before a match starts.</span>';
+    ? `<span>Swapping <b>${esc(S.players[slotPlayer(first)])}</b> (${esc(slotLabel(first))}) — touch another player's name to swap.</span><button type="button" data-swap-cancel>Cancel swap</button>`
+    : '<span>Organiser swap: touch a player name, confirm swap, then touch another player name to swap them. Only before a match starts.</span>';
   $('matches').classList.toggle('host', isHost);
-  const slotBtn = (g, side) => {
-    if (!isHost) return '';
-    const ok = swapEligible(g), picked = first && !first.bye && first.gid === g.id && first.side === side;
-    const title = ok ? `Swap ${S.players[g[side]]} with another player` : 'Cannot swap: ' + swapBlockReason(g);
-    return `<button type="button" class="swapSlot${picked ? ' picked' : ''}${ok ? '' : ' locked'}" data-swap-slot="${g.id}:${side}" title="${esc(title)}" aria-label="${esc(title)}">⇄</button>`;
-  };
   $('matches').innerHTML = r.games
     .filter(g => !q || (S.players[g.w] + '\n' + S.players[g.b]).toLowerCase().includes(q))
     .map(g => {
-      const st = matchStarted(g), ok = swapEligible(g);
+      const st = matchStarted(g);
       const ctrl = g.winner !== null ? '<span class="matchState">Finished</span>'
         : !st && isHost ? `<button type="button" class="startOne" data-start-match="${g.id}" title="Start only this match">▶ Start</button>`
         : !st ? '<span class="matchState">Waiting</span>'
         : `<span class="matchState live">${S.paused ? 'Paused' : '● Live'}</span>`;
-      const colours = isHost ? `<button type="button" class="swapColours${ok ? '' : ' locked'}" data-swap-colours="${g.id}" title="${esc(ok ? 'Swap White/Black in this match' : 'Cannot swap colours: ' + swapBlockReason(g))}">⇄ Colours</button>` : '';
-      return `<div class="match ${g.id === sel ? 'sel' : ''}"><span class="muted">${g.id + 1}</span>${link(g, 'w')}${slotBtn(g, 'w')}<span class="res">${g.winner !== null ? g.result.split(' ')[0] : !st ? 'vs' : g.n > 1 ? 'G' + g.n : 'LIVE'}</span>${link(g, 'b')}${slotBtn(g, 'b')}<span class="matchCtrl">${ctrl}${colours}</span></div>`;
+      return `<div class="match ${g.id === sel ? 'sel' : ''}"><span class="muted">${g.id + 1}</span>${link(g, 'w')}<span class="res">${g.winner !== null ? g.result.split(' ')[0] : !st ? 'vs' : g.n > 1 ? 'G' + g.n : 'LIVE'}</span>${link(g, 'b')}<span class="matchCtrl">${ctrl}</span></div>`;
     }).join('')
-    + (r.bye !== null ? `<p class="muted byeRow"><span>Bye (advances without playing): ${esc(S.players[r.bye])}</span>${isHost ? `<button type="button" class="swapSlot${first && first.bye ? ' picked' : ''}" data-swap-bye title="Swap the bye player with a player in an unstarted match">⇄ Swap bye</button>` : ''}</p>` : '');
+    + (r.bye !== null ? `<p class="muted byeRow"><span>Bye (advances without playing): ${isHost ? `<a data-swap-bye class="swapName${first && first.bye ? ' picked' : ''}" title="Touch to swap the bye player with a player in an unstarted match">${esc(S.players[r.bye])}</a>` : esc(S.players[r.bye])}</span></p>` : '');
 }
 
 function renderHistory() {
@@ -956,18 +947,19 @@ $('swapBar').addEventListener('click', e => {
   if (e.target.closest('[data-swap-cancel]')) { swapPick = null; say('Swap cancelled.'); renderMatches(); }
 });
 $('matches').addEventListener('click', e => {
-  const sw = e.target.closest('[data-swap-slot],[data-swap-colours],[data-swap-bye]');
-  if (sw) {
-    if (sw.dataset.swapColours !== undefined) swapColours(+sw.dataset.swapColours);
-    else if (sw.dataset.swapBye !== undefined) swapSlotClick({bye: true});
-    else { const [gid, side] = sw.dataset.swapSlot.split(':'); swapSlotClick({gid: +gid, side}); }
-    return;
-  }
   const sb = e.target.closest('[data-start-match]');
   if (sb) { startMatch(+sb.dataset.startMatch); return; }
+  if (isHost && e.target.closest('[data-swap-bye]')) { swapSlotClick({bye: true}); return; }
   const a = e.target.closest('a[data-g]');
   if (!a) return;
-  sel = +a.dataset.g; renderMatches(); renderGame();
+  sel = +a.dataset.g;
+  // Organiser: touching a player name asks for / completes a swap.
+  // If swap is declined or blocked-as-view, fall through to viewing the game.
+  if (isHost && a.dataset.swapName) {
+    const [gid, side] = a.dataset.swapName.split(':');
+    if (swapSlotClick({gid: +gid, side})) { renderGame(); return; }
+  }
+  renderMatches(); renderGame();
   if (innerWidth <= 900) $('viewer').scrollIntoView();
 });
 
