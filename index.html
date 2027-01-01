@@ -230,6 +230,7 @@ let boardKey = '', view = 'org';
 let replay = null, anim = null, seenPly = '', sound = true, party = false, audio = null;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const qr = new URLSearchParams(location.search).get('room');   // opened from a player link
 const MENUS = {
   home: [['org', 'Organiser'], ['player', 'Player / Spectator']],
   host: [['matches', 'Matches'], ['wall', 'Live wall'], ['results', 'Results'], ['pins', 'Players & PINs'], ['settings', 'Settings']],
@@ -241,7 +242,7 @@ const role = () => !S || $('app').classList.contains('hide') ? 'home' : isHost ?
 function show(v) {
   view = v;
   const r = role(), on = (id, yes) => $(id).classList.toggle('hide', !yes);
-  $('menu').innerHTML = MENUS[r].map(([k, t]) => `<button data-v="${k}" class="${k === v ? 'on' : ''}">${t}</button>`).join('');
+  $('menu').innerHTML = MENUS[r].filter(([k]) => !(qr && k === 'org')).map(([k, t]) => `<button data-v="${k}" class="${k === v ? 'on' : ''}">${t}</button>`).join('');
   if (r === 'home') { on('orgCard', v === 'org'); on('playCard', v === 'player'); return; }
   on('hostBar', r === 'host' && v === 'matches');
   on('play', v === 'matches' || v === 'mine' || v === 'results');
@@ -839,7 +840,6 @@ $('resume').onclick = () => {
   openApp(); goOnline();
 };
 addEventListener('beforeunload', e => { if (isHost && S && S.started && !S.paused && S.champion === null) { games().forEach(g => { if (g.winner === null) settle(g); }); save(); e.preventDefault(); } });
-const qr = new URLSearchParams(location.search).get('room');
 if (qr) $('jroom').value = qr;
 show(qr ? 'player' : 'org');
 </script>
